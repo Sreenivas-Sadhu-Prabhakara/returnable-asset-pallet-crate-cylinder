@@ -255,8 +255,14 @@ func (s *Server) handleCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.write(w, func(reg *ledger.Register) (any, error) {
+		old, existed := reg.Customer(in.Code)
 		c, look, err := reg.PutCustomer(in)
-		return map[string]any{"customer": c, "lookAlikes": look}, err
+		out := map[string]any{"customer": c, "lookAlikes": look}
+		if existed && old.Name != c.Name {
+			// Everything this code holds now shows under the new name: say so.
+			out["renamedFrom"] = old.Name
+		}
+		return out, err
 	})
 }
 

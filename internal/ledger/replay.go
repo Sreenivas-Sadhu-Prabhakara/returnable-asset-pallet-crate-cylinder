@@ -15,6 +15,10 @@ type Lot struct {
 	Date      Date   `json:"date"`
 	Qty       int    `json:"qty"`
 	RateMinor Minor  `json:"rateMinor"`
+	// PaidMinor is the deposit actually taken on the units still in this lot.
+	// A blank refund or forfeit gives back this, not quantity x RateMinor: a
+	// waived or negotiated deposit must not be paid out of another asset's.
+	PaidMinor Minor  `json:"paidMinor"`
 	Tag       string `json:"tag,omitempty"`
 }
 
@@ -104,8 +108,8 @@ func replay(r *Register, entries []Entry, asOf Date) (*State, error) {
 		if x.OnDate != y.OnDate {
 			return x.OnDate < y.OnDate
 		}
-		if x.Kind.rank() != y.Kind.rank() {
-			return x.Kind.rank() < y.Kind.rank()
+		if x.rank() != y.rank() {
+			return x.rank() < y.rank()
 		}
 		return x.Seq < y.Seq
 	})
@@ -143,10 +147,16 @@ func (s *State) apply(r *Register, e *Entry) error {
 		return nil
 	case KindIssue:
 		if len(e.Tags) > 0 {
-			for _, k := range e.Tags {
+			n := Minor(len(e.Tags))
+			for i, k := range e.Tags {
 				ts := s.Tags[k]
 				if ts == nil {
 					return fmt.Errorf("tag %s is not in this register", r.label(k))
+				}
+				// The deposit is split evenly; the first tags carry any odd paise.
+				paid := e.DepositMinor / n
+				if Minor(i) < e.DepositMinor%n {
+					paid++
 				}
 				switch ts.Status {
 				case "out":
@@ -155,10 +165,10 @@ func (s *State) apply(r *Register, e *Entry) error {
 					return fmt.Errorf("tag %s was written off as lost in %s; cancel that entry if it was found", r.label(k), ts.EntryID)
 				}
 				*ts = TagState{Status: "out", Customer: e.Customer, Since: e.OnDate, EntryID: e.ID}
-				c.Lots[e.Type] = append(c.Lots[e.Type], Lot{EntryID: e.ID, Date: e.OnDate, Qty: 1, RateMinor: e.RateMinor, Tag: k})
+				c.Lots[e.Type] = append(c.Lots[e.Type], Lot{EntryID: e.ID, Date: e.OnDate, Qty: 1, RateMinor: e.RateMinor, PaidMinor: paid, Tag: k})
 			}
 		} else {
-			c.Lots[e.Type] = append(c.Lots[e.Type], Lot{EntryID: e.ID, Date: e.OnDate, Qty: e.Qty, RateMinor: e.RateMinor})
+			c.Lots[e.Type] = append(c.Lots[e.Type], Lot{EntryID: e.ID, Date: e.OnDate, Qty: e.Qty, RateMinor: e.RateMinor, PaidMinor: e.DepositMinor})
 		}
 		c.CollectedMinor += e.DepositMinor
 		return nil
@@ -193,7 +203,10 @@ func (s *State) apply(r *Register, e *Entry) error {
 }
 
 // take removes the units an entry brings back (or writes off) from the
-// customer's lots and returns the deposit that was taken on them.
+// customer's lots and returns the deposit that was taken on them. A partial
+// take gets its share of the lot's deposit rounded down to the paisa; the
+// lot's last unit carries the remainder, so a lot's deposit goes out once,
+// exactly.
 func (s *State) take(r *Register, c *CustState, e *Entry) (Minor, error) {
 	lots := c.Lots[e.Type]
 	var due Minor
@@ -214,7 +227,7 @@ func (s *State) take(r *Register, c *CustState, e *Entry) (Minor, error) {
 			}
 			for i, l := range lots {
 				if l.Tag == k {
-					due += l.RateMinor
+					due += l.PaidMinor
 					lots = append(lots[:i:i], lots[i+1:]...)
 					break
 				}
@@ -236,7 +249,10 @@ func (s *State) take(r *Register, c *CustState, e *Entry) (Minor, error) {
 	for left > 0 {
 		l := &lots[0]
 		n := min(left, l.Qty)
-		due += Minor(int64(n) * int64(l.RateMinor))
+		q := Minor(l.Qty)
+		share := l.PaidMinor/q*Minor(n) + l.PaidMinor%q*Minor(n)/q // floor(paid*n/q) without overflow
+		due += share
+		l.PaidMinor -= share
 		l.Qty -= n
 		left -= n
 		if l.Qty == 0 {

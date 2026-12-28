@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/sreenivas-sadhu-prabhakara/returnable-asset-pallet-crate-cylinder/internal/ledger"
@@ -43,7 +44,7 @@ func OpenStore(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("could not read the data file %s: %w", absolute, err)
 	}
-	if len(raw) == 0 {
+	if t := strings.TrimSpace(string(raw)); t == "" || t == "null" {
 		// An empty file is a cut-off one, not a new register. Opening it as new would hide the loss.
 		return nil, fmt.Errorf("the data file %s is empty: put your backup copy in its place, or delete the file to start a new register", absolute)
 	}

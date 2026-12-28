@@ -137,7 +137,8 @@ func TestQRForRegisteredTag(t *testing.T) {
 
 func TestEmptyDataFileIsRefused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ledger.json")
-	for _, body := range []string{"", "{\"entries\": [", "not json"} {
+	// "null" is valid JSON that decodes to nothing: it is a lost ledger, not a new one (review fix).
+	for _, body := range []string{"", "{\"entries\": [", "not json", "null", " null\n"} {
 		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -183,5 +184,22 @@ func TestDataFileIsPrivate(t *testing.T) {
 	}
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("data file mode %v, want 0600", info.Mode().Perm())
+	}
+}
+
+// Review fix: saving a code that is already used renames that customer, and
+// every unit they hold then shows under the new name. The answer must say so
+// with the old name, so a second shop typed under the same code is noticed.
+func TestSavingAnExistingCodeSaysItRenamed(t *testing.T) {
+	s, _ := newTestServer(t)
+	if out := ok200(t, s, "POST", "/api/customer", `{"code":"SHARMA","name":"Sharma Dairy, Hosur"}`); strings.Contains(out, "renamedFrom") {
+		t.Fatalf("a new customer was reported as a rename: %s", out)
+	}
+	out := ok200(t, s, "POST", "/api/customer", `{"code":"sharma","name":"Sharma Traders, Salem"}`)
+	if !strings.Contains(out, `"renamedFrom":"Sharma Dairy, Hosur"`) {
+		t.Fatalf("rename not reported: %s", out)
+	}
+	if out := ok200(t, s, "POST", "/api/customer", `{"code":"SHARMA","name":"Sharma Traders, Salem","note":"new phone"}`); strings.Contains(out, "renamedFrom") {
+		t.Fatalf("a note change was reported as a rename: %s", out)
 	}
 }

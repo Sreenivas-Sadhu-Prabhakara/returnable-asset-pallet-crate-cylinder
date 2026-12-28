@@ -203,10 +203,13 @@ func TestReplayOrderDoesNotChangeTotals(t *testing.T) {
 		t.Fatalf("line = %+v", l)
 	}
 	c := custLine(t, want, "RAVI")
-	// collected 3000 + 500 + 2000 (cylinder) = 5500; refunded 22 x 150 = 3300;
-	// forfeited 150 → held 2050. Expected 300 + 2000 = 2300, so ₹250 short:
-	// the 5-crate issue collected 500 against 750 at the rate.
-	if c.HeldMinor != 205000 || c.ForfeitedMinor != 15000 || c.ExpectedMinor != 230000 || c.GapMinor != -25000 {
+	// collected 3000 + 500 + 2000 (cylinder) = 5500. The blank refund is the
+	// deposit taken on the crates cleared: 20 from 1 Feb (3000) and 2 of the
+	// 5 from 10 Feb, which carried ₹100 each (200) = 3200. The lost crate is
+	// one more of those: forfeited 100 → held 2200. Expected at issue rates
+	// 2 x 150 + 2000 = 2300, so ₹100 short: the 2 crates still out were taken
+	// at ₹100 against the ₹150 rate.
+	if c.HeldMinor != 220000 || c.ForfeitedMinor != 10000 || c.ExpectedMinor != 230000 || c.GapMinor != -10000 {
 		t.Fatalf("held %d forfeited %d expected %d gap %d", c.HeldMinor, c.ForfeitedMinor, c.ExpectedMinor, c.GapMinor)
 	}
 }
@@ -216,7 +219,7 @@ func TestDepositCannotGoBelowHeld(t *testing.T) {
 	r := fixture(t)
 	add(t, r, Draft{Kind: "issue", OnDate: "2026-03-01", Customer: "ANNA", Type: "CRATE24", Qty: 10, Deposit: "1,000"})
 	// rate says 10 x 150 = 1,500 but only 1,000 was collected
-	refuse(t, r, Draft{Kind: "return", OnDate: "2026-03-02", Customer: "ANNA", Type: "CRATE24", Qty: 10}, "only ₹1,000.00 deposit is held")
+	refuse(t, r, Draft{Kind: "return", OnDate: "2026-03-02", Customer: "ANNA", Type: "CRATE24", Qty: 10, Deposit: "1,500"}, "only ₹1,000.00 deposit is held")
 	refuse(t, r, Draft{Kind: "return", OnDate: "2026-03-02", Customer: "ANNA", Type: "CRATE24", Qty: 10, Deposit: "1000.01"}, "only ₹1,000.00")
 	refuse(t, r, Draft{Kind: "deposit_out", OnDate: "2026-03-02", Customer: "ANNA", Deposit: "1,500"}, "only ₹1,000.00")
 	refuse(t, r, Draft{Kind: "deposit_in", OnDate: "2026-03-02", Customer: "ANNA"}, "amount above nought")

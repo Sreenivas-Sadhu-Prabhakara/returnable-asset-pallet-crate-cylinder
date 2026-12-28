@@ -101,21 +101,26 @@ func parseKind(raw string) (Kind, error) {
 	return "", fmt.Errorf("%q is not an entry this tool records", raw)
 }
 
-// rank orders kinds within one day: money and stock come in before they go
-// out, so a same-day issue and return replay the same whatever order they
-// were typed in.
-func (k Kind) rank() int {
-	switch k {
+// rank orders entries within one day. Money and counted stock come in before
+// they go out, so a same-day issue and return of crates replay the same
+// whatever order they were typed in. Tagged moves share one rank and keep the
+// order they were recorded in: a cylinder can come back from one customer and
+// go out to another that day, and only the recording order says which came first.
+func (e *Entry) rank() int {
+	if len(e.Tags) > 0 {
+		return 2
+	}
+	switch e.Kind {
 	case KindDepositIn:
 		return 0
 	case KindIssue:
 		return 1
 	case KindReturn:
-		return 2
-	case KindLost:
 		return 3
+	case KindLost:
+		return 4
 	}
-	return 4
+	return 5
 }
 
 // Entry is one line of the ledger. The ledger is APPEND-ONLY: no edit and no

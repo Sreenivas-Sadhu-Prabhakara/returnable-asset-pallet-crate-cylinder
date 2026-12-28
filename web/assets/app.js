@@ -7,6 +7,7 @@
   var S = null;          // last /api/state
   var scanned = [];      // tags scanned into the record form: {key,label,status}
   var dateTouched = false;
+  var asofTouched = false; // "As of" follows today until the user picks a day
   var cancelId = "";
 
   // ---------- helpers ----------
@@ -121,7 +122,7 @@
       re.hidden = !st.replayError;
       re.textContent = st.replayError ? "The ledger file does not replay: " + st.replayError + " Nothing below can be trusted until this is fixed. Restore your backup." : "";
       document.querySelectorAll(".pre.cur, #cur-sym").forEach(function (e) { e.textContent = st.currency.symbol; });
-      if (!$("asof").value) $("asof").value = st.today;
+      if (!asofTouched) $("asof").value = st.today;
       fillSelects();
       renderCustomers(); renderTypes(); renderTags(); renderRules(); renderSettings();
       var active = document.querySelector("[data-tab][aria-pressed=true]").getAttribute("data-tab");
@@ -153,7 +154,10 @@
   }
 
   // ---------- who holds what ----------
+  // A page left open overnight must not keep showing yesterday as "today".
+  function syncAsOf() { if (!asofTouched) $("asof").value = localToday(); }
   function loadHolds() {
+    syncAsOf();
     var asOf = $("asof").value;
     $("csv-outstanding").setAttribute("href", "api/outstanding.csv?asOf=" + encodeURIComponent(asOf));
     api("api/summary?asOf=" + encodeURIComponent(asOf)).then(renderHolds).catch(function (e) {
@@ -161,7 +165,7 @@
       clear($("totals")); clear($("type-totals"));
     });
   }
-  $("asof").addEventListener("change", loadHolds);
+  $("asof").addEventListener("change", function () { asofTouched = !!$("asof").value; loadHolds(); });
 
   function stat(n, l, cls) { return h("div", { cls: "c " + (cls || "") }, [h("div", { cls: "n", text: n }), h("div", { cls: "l", text: l })]); }
 
@@ -274,9 +278,14 @@
       qty: 0, tags: [], deposit: $("e-deposit").value, challan: $("e-challan").value, note: $("e-note").value };
     if (kind === "deposit_in" || kind === "deposit_out") d.type = "";
     else if (t && t.tagged) d.tags = scanned.map(function (s) { return s.key; });
-    else d.qty = parseInt($("e-qty").value, 10) || 0;
+    else {
+      // parseInt would quietly turn 2.5 into 2; a quantity is whole units or it is refused.
+      var q = $("e-qty").value.trim();
+      if (q !== "" && !/^\d+$/.test(q)) { flash("Not recorded: the quantity must be a whole number of units; " + q + " was typed.", "bad"); return; }
+      d.qty = q === "" ? 0 : Number(q);
+    }
     api("api/entry", d).then(function (e) {
-      var msg = e.id + " recorded: " + kindLabel(e.kind) + " " + (e.qty ? e.qty + " " + e.type + " " : "") + "for " + custName(e.customer) + ", deposit " + depositWord(e.kind) + " " + money(e.depositMinor) + (e.depositFromRate ? " (worked out from the per-unit deposit)" : "") + ".";
+      var msg = e.id + " recorded: " + kindLabel(e.kind) + " " + (e.qty ? e.qty + " " + e.type + " " : "") + "for " + custName(e.customer) + ", deposit " + depositWord(e.kind) + " " + money(e.depositMinor) + (e.depositFromRate ? (e.kind === "issue" ? " (worked out from the per-unit deposit)" : " (the deposit taken on these units, worked out by the tool)") : "") + ".";
       flash(msg, "ok");
       scanned = []; ["e-qty", "e-deposit", "e-challan", "e-note"].forEach(function (id) { $(id).value = ""; });
       dateTouched = false; defaultDate();
@@ -290,7 +299,7 @@
     if (e.kind === "cancel") what += " " + e.cancels;
     var detail = e.kind === "cancel" ? ("Reason: " + e.reason) : ((e.qty ? e.qty + " × " + e.type : "") + (e.tags && e.tags.length ? " · " + e.tags.map(tagLabel).join(", ") : ""));
     var extra = [e.challan ? "Challan " + e.challan : "", e.note].filter(Boolean).join(" · ");
-    var dep = e.kind === "cancel" ? "" : money(e.depositMinor) + " " + depositWord(e.kind) + (e.depositFromRate ? " (from rate)" : "");
+    var dep = e.kind === "cancel" ? "" : money(e.depositMinor) + " " + depositWord(e.kind) + (e.depositFromRate ? " (worked out)" : "");
     var gone = cancelledBy[e.id];
     var act = (!gone && e.kind !== "cancel") ? h("button", { type: "button", cls: "linkbtn", text: "Cancel…", "aria-label": "Cancel entry " + e.id, on: { click: function () { openCancel(e); } } }) : (gone ? h("span", { cls: "struck-note", text: "cancelled by " + gone }) : "");
     return [e.id, e.onDate, String(e.recordedAt).replace("T", " ").replace("Z", " UTC"), what, h("span", null, [detail, extra ? h("span", { cls: "sub2", text: extra }) : null]), dep, act];
@@ -299,6 +308,7 @@
 
   function renderLedger() {
     if (!S) return;
+    syncAsOf();
     var code = $("l-customer").value, list = clear($("ledger-list")), head = clear($("statement-head"));
     $("csv-statement").hidden = !code;
     if (!code) {
@@ -361,8 +371,9 @@
     ev.preventDefault();
     api("api/customer", { code: $("cu-code").value, name: $("cu-name").value, note: $("cu-note").value }).then(function (r) {
       var msg = "Saved " + r.customer.name + " as " + r.customer.code + ".";
+      if (r.renamedFrom) msg = r.customer.code + " was " + r.renamedFrom + " and is now renamed " + r.customer.name + ". Everything recorded under " + r.customer.code + " now shows under the new name. If this is a different customer, save them under their own code and put the old name back.";
       if (r.lookAlikes && r.lookAlikes.length) msg += " Looks like: " + r.lookAlikes.join(", ") + ". If that is the same customer, use that code instead.";
-      flash(msg, r.lookAlikes && r.lookAlikes.length ? "bad" : "ok");
+      flash(msg, r.renamedFrom || (r.lookAlikes && r.lookAlikes.length) ? "bad" : "ok");
       ["cu-code", "cu-name", "cu-note"].forEach(function (id) { $(id).value = ""; });
       refresh();
     }).catch(function (e) { flash("Not saved: " + e.message, "bad"); });

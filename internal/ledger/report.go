@@ -160,7 +160,7 @@ func (r *Register) Summarise(asOf Date) (*Summary, error) {
 		line.GapMinor = line.HeldMinor - line.ExpectedMinor
 		switch {
 		case line.GapMinor < 0:
-			line.Flags = append(line.Flags, fmt.Sprintf("Deposit held is %s short of the %s taken at issue rates on what is out.", money(-line.GapMinor), money(line.ExpectedMinor)))
+			line.Flags = append(line.Flags, fmt.Sprintf("Deposit held is %s short of the %s due at issue rates on what is out.", money(-line.GapMinor), money(line.ExpectedMinor)))
 		case line.GapMinor > 0 && line.Out == 0:
 			line.Flags = append(line.Flags, fmt.Sprintf("Nothing is out, but %s deposit is still held: refund it, or record why it is kept.", money(line.GapMinor)))
 		case line.GapMinor > 0:
