@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; form-action 'self'">
+<title>Returnable Asset Ledger (Pallet, Crate, Cylinder, Keg) · Open MSME</title>
+<meta name="description" content="A free, offline issue-and-return ledger for returnable pallets, crates, LPG cylinders and kegs: what each customer holds, how long it has been out, and whether the deposit you hold covers it, with printable QR tags.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="assets/theme-init.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/accent.css">
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <span class="brand"><span class="dot"></span> Returnable Asset Ledger <span class="tag">Open MSME</span></span>
+    <span class="sp"></span>
+    <a class="home" href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a>
+    <button class="themer" type="button" data-themer>Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <p class="eyebrow">Logistics · India and the Philippines</p>
+    <h1>Know who holds your pallets, crates, cylinders and kegs</h1>
+    <p class="lede">Returnable assets go out with every delivery, and not all of them come back. This ledger records each issue and return per customer. It shows what each customer still holds and how long it has been out. It also shows whether the deposit you took covers it. It runs on your own computer and sends nothing anywhere.</p>
+    <div class="who">
+      <span class="pill">Distributors, dairies, beverage and LPG businesses, 3PLs</span>
+      <span class="pill reg">CGST Act 2017 s. 2(31) deposit note</span>
+      <span class="pill">One binary, runs on your own machine</span>
+    </div>
+  </section>
+
+  <div class="prose">
+
+    <h2>What it does</h2>
+    <div class="featgrid">
+      <div class="feat"><h3>Issue and return ledger</h3><p>Every issue, return, loss and deposit is one entry. Entries are never edited or deleted. A mistake is cancelled with a reason, and both entries stay in the file.</p></div>
+      <div class="feat"><h3>Outstanding and aging</h3><p>Per customer, per asset type, in 0–30, 31–60, 61–90 and over-90-day buckets. Each unit is aged from the issue it went out on. Untagged returns clear the oldest issue first.</p></div>
+      <div class="feat"><h3>Deposit tracking</h3><p>Deposit collected, refunded and forfeited, per customer. The tool compares what you hold with what was due at each issue's own deposit rate, and flags any shortfall or leftover.</p></div>
+      <div class="feat"><h3>QR-tagged assets</h3><p>Register cylinders or kegs by serial, print QR labels, and scan them in with any USB or Bluetooth scanner. A tag can be with one customer at a time. A tag the tool does not know is refused, never read as "not out".</p></div>
+    </div>
+
+    <h2>A worked example (made up)</h2>
+    <p>The names and numbers below are invented to show how the arithmetic works. Do not copy them into your ledger. A crate carries a ₹150 deposit and a cylinder ₹2,000. The figures are as of 29 December 2026.</p>
+    <ol class="steps">
+      <li><strong>1 Sep:</strong> 50 crates go to a shop with the deposit left blank, so the tool takes 50 × ₹150 = ₹7,500.</li>
+      <li><strong>1 Dec:</strong> 30 more crates go out, but only ₹4,000 is collected. At the rate it would have been ₹4,500.</li>
+      <li><strong>20 Dec:</strong> 40 crates come back. First in, first out: all 40 clear the September issue, so the refund is 40 × ₹150 = ₹6,000.</li>
+      <li><strong>Result:</strong> 10 crates are still out from 1 September (119 days, over 90) and 30 from 1 December (28 days). The deposit held is ₹7,500 + ₹4,000 − ₹6,000 = ₹5,500. At issue rates the 40 crates call for ₹6,000. The tool reports the shop <strong>₹500 short</strong>.</li>
+      <li><strong>Cylinders:</strong> two go to a dairy on 15 November (₹4,000), and one is written off as lost on 28 December. Its ₹2,000 deposit is forfeited. That forfeiture is marked as a possible GST supply (see below).</li>
+    </ol>
+
+    <h2>GST on deposits (India)</h2>
+    <p>The first proviso to section 2(31) of the CGST Act 2017 says: "a deposit given in respect of the supply of goods or services or both shall not be considered as payment made for such supply unless the supplier applies such deposit as consideration for the said supply". A refundable deposit on a crate is therefore not, by itself, payment. A deposit you keep against a crate that never came back has been applied as consideration, and GST may be due on it. The tool marks every forfeiture so the figure is ready for your accountant. It does not work out the tax, the rate or the time of supply. Source: <a href="https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter1/section2_v1.00.html">CBIC tax information portal, CGST Act section 2</a>, read 29 December 2026. The tool carries no Philippine tax rule on deposits.</p>
+
+    <h2>How to run it</h2>
+    <p>You need Go 1.25 or later. Nothing else is installed.</p>
+<pre tabindex="0"><code>git clone https://github.com/sreenivas-sadhu-prabhakara/returnable-asset-pallet-crate-cylinder
+cd returnable-asset-pallet-crate-cylinder
+go build -o asset-ledger .
+./asset-ledger -addr 127.0.0.1:8080 -data ./returnable-asset-pallet-crate-cylinder-data.json</code></pre>
+    <p>Open the address it prints. The ledger is one JSON file, readable only by the account that runs the tool. Back that file up the way you back up your accounts.</p>
+
+    <h2>What it does not do</h2>
+    <ul>
+      <li>It does not calculate GST, print a GST rate, or raise an invoice for a lost asset.</li>
+      <li>It does not know how many untagged crates or pallets you own in total, only how many are out.</li>
+      <li>It has no camera scanner. Use a hardware scanner or a scanner app that types into the box.</li>
+      <li>It syncs with no other device or browser. One computer holds the ledger.</li>
+      <li>It sends no SMS, WhatsApp or email reminders.</li>
+      <li>It does not make a customer statement legally binding. The statement is your record, for your conversation with the customer.</li>
+    </ul>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Part of <a href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">Open MSME</a>: free, open-source tools for small businesses. MIT licence.</span>
+    <span><a href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a></span>
+  </div>
+</footer>
+<script src="assets/ui.js"></script>
+</body>
+</html>

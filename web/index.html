@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; form-action 'self'; connect-src 'self'">
+<meta name="robots" content="noindex, nofollow">
+<title>Returnable Asset Ledger · Open MSME</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script src="assets/theme-init.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/accent.css">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <span class="brand"><span class="dot"></span> Returnable Asset Ledger <span class="tag">Open MSME</span></span>
+    <span class="sp"></span>
+    <span class="tag" id="data-file" title="Where your ledger is stored"></span>
+    <a class="home" href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">All tools</a>
+    <button class="themer" type="button" data-themer>Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <p class="eyebrow">Logistics · India and the Philippines</p>
+    <h1>Who holds your pallets, crates, cylinders and kegs</h1>
+    <p class="lede">Record every issue and return per customer. The tool works out what each customer still holds, how long it has been out, and whether the deposit you hold covers it. Tagged assets get a printed QR label.</p>
+    <div class="who">
+      <span class="pill">Distributors, dairies, beverage and LPG businesses, 3PLs</span>
+      <span class="pill reg">CGST Act s. 2(31) deposit note</span>
+      <span class="pill">Runs on your machine</span>
+    </div>
+  </section>
+
+  <p class="flash bad" id="replay-error" role="alert" hidden></p>
+
+  <nav class="tabs seg" aria-label="Sections">
+    <button type="button" data-tab="holds" aria-pressed="true">Who holds what</button>
+    <button type="button" data-tab="record" aria-pressed="false">Record an entry</button>
+    <button type="button" data-tab="ledger" aria-pressed="false">Ledger &amp; statements</button>
+    <button type="button" data-tab="customers" aria-pressed="false">Customers</button>
+    <button type="button" data-tab="assets" aria-pressed="false">Assets &amp; tags</button>
+    <button type="button" data-tab="labels" aria-pressed="false">QR labels</button>
+    <button type="button" data-tab="gst" aria-pressed="false">GST note &amp; settings</button>
+  </nav>
+
+  <p class="flash" id="flash" role="status" aria-live="polite" hidden></p>
+
+  <!-- ───────── who holds what ───────── -->
+  <section class="card panel" id="panel-holds">
+    <h2>Outstanding and aging by customer</h2>
+    <div class="row2 narrow">
+      <div class="field">
+        <label for="asof">As of <span class="hint">today unless you change it</span></label>
+        <input type="date" id="asof">
+      </div>
+      <div class="field btnfield">
+        <a class="btn ghost" id="csv-outstanding" href="api/outstanding.csv" download>Download CSV</a>
+      </div>
+    </div>
+    <div class="counts" id="totals"></div>
+    <div id="type-totals"></div>
+    <div id="holders"></div>
+    <p class="note">Every figure here is replayed from the ledger entries; no balance is stored. Untagged returns clear the <strong>oldest</strong> issue first (first in, first out), so aging counts from the issue each unit still out went on. "Deposit at issue rates" uses the per-unit deposit that applied on the day each unit went out. Aging buckets of 30, 60 and 90 days are a bookkeeping convention, not a legal limit.</p>
+  </section>
+
+  <!-- ───────── record ───────── -->
+  <section class="card panel" id="panel-record" hidden>
+    <h2>Record an entry</h2>
+    <p class="hint">Entries are never edited or deleted. If one is wrong, cancel it from the ledger with a reason, then record it again.</p>
+    <form id="entry-form" novalidate>
+      <div class="row2">
+        <div class="field">
+          <label for="e-kind">What happened</label>
+          <select id="e-kind">
+            <option value="issue">Issue: assets go out to a customer</option>
+            <option value="return">Return: assets come back</option>
+            <option value="lost">Lost: write off assets that will not come back</option>
+            <option value="deposit_in">Deposit received (no assets moved)</option>
+            <option value="deposit_out">Deposit refunded (no assets moved)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="e-date">Date it happened <span class="hint">the challan date</span></label>
+          <input type="date" id="e-date" required>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label for="e-customer">Customer</label>
+          <select id="e-customer"></select>
+        </div>
+        <div class="field" id="f-type">
+          <label for="e-type">Asset type</label>
+          <select id="e-type"></select>
+        </div>
+      </div>
+      <div class="field" id="f-qty">
+        <label for="e-qty">Quantity</label>
+        <input type="number" id="e-qty" min="1" step="1" inputmode="numeric" placeholder="e.g. 24">
+      </div>
+      <div class="field" id="f-tags" hidden>
+        <label for="e-scan">Scan or type each tag, then Enter <span class="hint">a USB or Bluetooth QR scanner types into this box</span></label>
+        <input type="text" id="e-scan" autocomplete="off" placeholder="e.g. CYL-0007">
+        <ul class="scanned" id="scanned" aria-live="polite"></ul>
+      </div>
+      <div class="field">
+        <label for="e-deposit"><span id="deposit-label">Deposit collected</span> <span class="hint" id="deposit-hint"></span></label>
+        <div class="inp has-pre"><span class="pre" id="cur-sym">₹</span><input type="text" id="e-deposit" inputmode="decimal" autocomplete="off"></div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label for="e-challan">Challan or gate-pass no. <span class="hint">optional</span></label>
+          <input type="text" id="e-challan" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="e-note">Note <span class="hint">optional</span></label>
+          <input type="text" id="e-note" autocomplete="off">
+        </div>
+      </div>
+      <p class="note gstwarn" id="lost-gst" hidden>A forfeited deposit is kept as payment for the asset. In India that can make it consideration for a supply, on which GST may be due (CGST Act s. 2(31)). This tool records the amount and marks it. It does not work out the tax. See the GST note tab.</p>
+      <div class="btnrow"><button class="btn primary" type="submit">Record entry</button></div>
+    </form>
+  </section>
+
+  <!-- ───────── ledger ───────── -->
+  <section class="card panel" id="panel-ledger" hidden>
+    <h2>Ledger and customer statements</h2>
+    <div class="row2 narrow">
+      <div class="field">
+        <label for="l-customer">Show</label>
+        <select id="l-customer"></select>
+      </div>
+      <div class="field btnfield">
+        <button class="btn ghost" type="button" id="print-st">Print</button>
+        <a class="btn ghost" id="csv-statement" href="api/statement.csv" download hidden>Statement CSV</a>
+      </div>
+    </div>
+    <div id="statement-head"></div>
+    <div id="ledger-list"></div>
+    <div class="cancelbox" id="cancel-box" hidden>
+      <h3 class="sub" id="cancel-title">Cancel entry</h3>
+      <div class="field">
+        <label for="c-reason">Why is it wrong?</label>
+        <input type="text" id="c-reason" autocomplete="off" placeholder="e.g. typed 6, it was 4">
+      </div>
+      <div class="btnrow">
+        <button class="btn primary" type="button" id="c-go">Cancel this entry</button>
+        <button class="btn ghost" type="button" id="c-close">Keep it</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── customers ───────── -->
+  <section class="card panel" id="panel-customers" hidden>
+    <h2>Customers</h2>
+    <form id="cust-form" novalidate>
+      <div class="row3">
+        <div class="field">
+          <label for="cu-code">Code <span class="hint">short, unique</span></label>
+          <input type="text" id="cu-code" autocomplete="off" placeholder="e.g. RAVI-HSR">
+        </div>
+        <div class="field">
+          <label for="cu-name">Name</label>
+          <input type="text" id="cu-name" autocomplete="off" placeholder="e.g. Ravi Stores, Hosur">
+        </div>
+        <div class="field">
+          <label for="cu-note">Note <span class="hint">optional</span></label>
+          <input type="text" id="cu-note" autocomplete="off">
+        </div>
+      </div>
+      <p class="hint">Codes and names are matched with case, spaces and punctuation removed, so "Ravi Stores" and "RAVI-STORES" cannot become two customers. Saving an existing code renames that customer.</p>
+      <div class="btnrow"><button class="btn primary" type="submit">Save customer</button></div>
+    </form>
+    <div id="cust-list"></div>
+  </section>
+
+  <!-- ───────── assets ───────── -->
+  <section class="card panel" id="panel-assets" hidden>
+    <h2>Asset types</h2>
+    <form id="type-form" novalidate>
+      <div class="row3">
+        <div class="field">
+          <label for="t-code">Code</label>
+          <input type="text" id="t-code" autocomplete="off" placeholder="e.g. LPG-14.2">
+        </div>
+        <div class="field">
+          <label for="t-name">Name</label>
+          <input type="text" id="t-name" autocomplete="off" placeholder="e.g. 14.2 kg cylinder">
+        </div>
+        <div class="field">
+          <label for="t-deposit">Deposit per unit <span class="hint">for new issues</span></label>
+          <div class="inp has-pre"><span class="pre cur">₹</span><input type="text" id="t-deposit" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+        </div>
+      </div>
+      <div class="field check">
+        <input type="checkbox" id="t-tagged"><label for="t-tagged">Tracked one by one with a tag (cylinders, kegs). Leave unticked to count them (crates, pallets).</label>
+      </div>
+      <p class="hint">Changing a deposit changes new issues only. Every past issue keeps the rate it went out at.</p>
+      <div class="btnrow"><button class="btn primary" type="submit">Save asset type</button></div>
+    </form>
+    <div id="type-list"></div>
+
+    <h2 class="gap">Tags</h2>
+    <form id="tag-form" novalidate>
+      <div class="row3">
+        <div class="field">
+          <label for="g-type">Tagged type</label>
+          <select id="g-type"></select>
+        </div>
+        <div class="field">
+          <label for="g-prefix">Prefix</label>
+          <input type="text" id="g-prefix" autocomplete="off" placeholder="e.g. CYL-">
+        </div>
+        <div class="field">
+          <label for="g-start">First number</label>
+          <input type="number" id="g-start" min="0" step="1" placeholder="e.g. 1">
+        </div>
+      </div>
+      <div class="row3">
+        <div class="field">
+          <label for="g-count">How many</label>
+          <input type="number" id="g-count" min="1" max="2000" step="1" placeholder="e.g. 50">
+        </div>
+        <div class="field">
+          <label for="g-width">Digits</label>
+          <input type="number" id="g-width" min="1" max="8" step="1" value="4">
+        </div>
+        <div class="field">
+          <label for="g-list">Or paste existing serials <span class="hint">one per line</span></label>
+          <textarea id="g-list" rows="2"></textarea>
+        </div>
+      </div>
+      <p class="hint" id="g-preview"></p>
+      <div class="btnrow"><button class="btn primary" type="submit">Register tags</button></div>
+    </form>
+    <div class="field lookup">
+      <label for="g-find">Who has this tag? <span class="hint">scan or type</span></label>
+      <input type="text" id="g-find" autocomplete="off" placeholder="e.g. CYL-0007">
+    </div>
+    <div id="tag-answer" aria-live="polite"></div>
+    <div id="tag-list"></div>
+  </section>
+
+  <!-- ───────── labels ───────── -->
+  <section class="card panel" id="panel-labels" hidden>
+    <h2>QR labels</h2>
+    <p class="hint">Each label encodes the tag exactly as registered, and nothing else. A scanner types that text into the Record or "Who has this tag?" box. Print one test label and scan it with your own scanner before printing a batch: this tool's encoder has not been tested with every scanner.</p>
+    <div class="row3">
+      <div class="field">
+        <label for="q-type">Type</label>
+        <select id="q-type"></select>
+      </div>
+      <div class="field">
+        <label for="q-which">Which tags</label>
+        <select id="q-which">
+          <option value="all">All registered</option>
+          <option value="in">In the yard now</option>
+          <option value="new">Registered today</option>
+        </select>
+      </div>
+      <div class="field btnfield">
+        <button class="btn primary" type="button" id="q-print">Print labels</button>
+      </div>
+    </div>
+    <div class="labels" id="label-sheet"></div>
+  </section>
+
+  <!-- ───────── gst + settings ───────── -->
+  <section class="card panel" id="panel-gst" hidden>
+    <h2>GST on deposits: what this tool says, and does not</h2>
+    <div id="rules"></div>
+    <h2 class="gap">Settings</h2>
+    <form id="set-form" novalidate>
+      <div class="row2">
+        <div class="field">
+          <label for="s-business">Business name <span class="hint">printed on statements and labels</span></label>
+          <input type="text" id="s-business" autocomplete="organization">
+        </div>
+        <div class="field">
+          <label for="s-currency">Currency <span class="hint">fixed once entries exist</span></label>
+          <select id="s-currency"></select>
+        </div>
+      </div>
+      <div class="btnrow"><button class="btn primary" type="submit">Save settings</button></div>
+    </form>
+    <p class="note">Your ledger is one JSON file: <code id="data-file-2"></code>. Only the account that runs this tool can read it. It holds customer names and deposit amounts. Back it up yourself. Nothing is sent anywhere. This tool syncs with no other device or browser.</p>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Part of <a href="https://sreenivas-sadhu-prabhakara.github.io/openmsme/">Open MSME</a>: free, open-source tools for small businesses. MIT licence.</span>
+    <span>Not tax or legal advice.</span>
+  </div>
+</footer>
+
+<script src="assets/ui.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
