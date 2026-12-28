@@ -203,3 +203,23 @@ func TestSavingAnExistingCodeSaysItRenamed(t *testing.T) {
 		t.Fatalf("a note change was reported as a rename: %s", out)
 	}
 }
+
+// Review fix: entry IDs are sequential, so a page on another site could post
+// "cancel E-00001" to this loopback port. Browsers send Origin on such posts.
+func TestCrossSitePostIsRefused(t *testing.T) {
+	s, _ := newTestServer(t)
+	req := httptest.NewRequest("POST", "/api/settings", strings.NewReader(`{"business":"x","currency":"INR"}`))
+	req.Header.Set("Origin", "http://evil.example")
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("cross-site POST answered %d", rec.Code)
+	}
+	req = httptest.NewRequest("POST", "/api/settings", strings.NewReader(`{"business":"x","currency":"INR"}`))
+	req.Header.Set("Origin", "http://"+req.Host)
+	rec = httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("same-origin POST answered %d %s", rec.Code, rec.Body.String())
+	}
+}

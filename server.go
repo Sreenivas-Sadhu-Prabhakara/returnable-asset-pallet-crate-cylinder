@@ -48,6 +48,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
+	// A page on another site cannot post here: browsers add Origin to
+	// cross-site POSTs, and only our own origin is accepted.
+	if r.Method == http.MethodPost {
+		if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
+			writeError(w, http.StatusForbidden, errors.New("requests from another site are refused"))
+			return
+		}
+	}
 	s.mux.ServeHTTP(w, r)
 }
 
